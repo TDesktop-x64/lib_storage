@@ -420,7 +420,6 @@ void DatabaseObject::collectTimeStale(
 		return;
 	}
 	_minimalEntryTime = 0;
-	_entriesWithMinimalTimeCount = 0;
 	for (const auto &[key, entry] : _map) {
 		if (entry.useTime <= before) {
 			stale.emplace(key);
@@ -428,9 +427,6 @@ void DatabaseObject::collectTimeStale(
 		} else if (!_minimalEntryTime
 			|| _minimalEntryTime > entry.useTime) {
 			_minimalEntryTime = entry.useTime;
-			_entriesWithMinimalTimeCount = 1;
-		} else if (_minimalEntryTime == entry.useTime) {
-			++_entriesWithMinimalTimeCount;
 		}
 	}
 }
@@ -593,17 +589,6 @@ void DatabaseObject::setMapEntry(const Key &key, Entry &&entry) {
 	if (entry.useTime != 0
 		&& (entry.useTime < _minimalEntryTime || !_minimalEntryTime)) {
 		_minimalEntryTime = entry.useTime;
-		_entriesWithMinimalTimeCount = 1;
-	} else if (_minimalEntryTime != 0 && already.useTime != entry.useTime) {
-		if (entry.useTime == _minimalEntryTime) {
-			Assert(_entriesWithMinimalTimeCount > 0);
-			++_entriesWithMinimalTimeCount;
-		} else if (already.useTime == _minimalEntryTime) {
-			Assert(_entriesWithMinimalTimeCount > 0);
-			if (!--_entriesWithMinimalTimeCount) {
-				_minimalEntryTime = 0;
-			}
-		}
 	}
 	already = std::move(entry);
 }
@@ -653,12 +638,6 @@ void DatabaseObject::eraseMapEntry(const Map::const_iterator &i) {
 	if (i != end(_map)) {
 		const auto &entry = i->second;
 		updateStats(entry, Entry());
-		if (_minimalEntryTime != 0 && entry.useTime == _minimalEntryTime) {
-			Assert(_entriesWithMinimalTimeCount > 0);
-			if (!--_entriesWithMinimalTimeCount) {
-				_minimalEntryTime = 0;
-			}
-		}
 		_map.erase(i);
 	}
 }
@@ -753,7 +732,6 @@ void DatabaseObject::clearState() {
 	_binlogExcessLength = 0;
 	_totalSize = 0;
 	_minimalEntryTime = 0;
-	_entriesWithMinimalTimeCount = 0;
 	_taggedStats = {};
 	_pushingStats = false;
 	_writeBundlesTimer.cancel();
